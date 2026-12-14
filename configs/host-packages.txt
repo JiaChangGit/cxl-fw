@@ -6,6 +6,8 @@ pkg-config
 git
 python3
 python3-venv
+python3-pip
+python3-wheel
 gdb
 strace
 numactl
