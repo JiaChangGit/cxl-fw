@@ -10,7 +10,7 @@
 
 ## 目前階段
 
-- 開發規範與檢查：AGENTS.md、5 個按需載入的 PAEF skills，以及保留 foundation checks 的專案 quality gate。
+- 檢查：`make check-quick` 與 `make check` 由 `.paef/scripts/quality_gate.py` 依 `.paef/quality.json` 執行，任何必要檢查失敗就整體失敗。
 - Host：Ubuntu 26.04／WSL、C/C++ 工具鏈、除錯與 QEMU 建置相依、KVM 權限。
 - **M0／G0 PASS**：QEMU 11.1.0 與 Linux 6.18.56 自編、Ubuntu resolute rootfs、標準 systemd init；KVM 連續三次乾淨 boot/shutdown，三個不同 boot ID。
 - **M1／G1-G2 PASS**：1 GiB volatile CXL → RAM region → DAX/kmem；8 個 128 MiB blocks 全部 online Movable。動態辨識 DRAM node 0 與 CXL node 1，沒有固定 slow nid。
@@ -69,11 +69,8 @@ setup-host 僅安裝 [套件清單](configs/host-packages.txt) 中欠缺的項�
 | 採納 | 用途 |
 |---|---|
 | quality_gate.py | 用明確 argv 執行必要檢查，失敗不能被 local override 覆蓋 |
-| code-review、bug-rca | 變更審查與具體故障定位 |
-| cpp-rust-safety | C/C++ lifetime、overflow、UB 與並行風險 |
-| kernel-rca、qemu-gdb-tracing | 未來 Guest kernel 故障與 trace 調查 |
 
-Skills 位於 .agents/skills，不複製全域 skills 或其他 Agent 的鏡像。原始檔未修改，來源、版本、ZIP SHA256 與檔案 hashes 見 [.paef/upstream.json](.paef/upstream.json)，授權見 [.paef/LICENSE](.paef/LICENSE)。
+只採用這一支腳本，原始檔未修改，來源、版本、ZIP SHA256 與檔案 hashes 見 [.paef/upstream.json](.paef/upstream.json)，授權見 [.paef/LICENSE](.paef/LICENSE)。
 
 未安裝 PAEF manager、MCP server、hooks、CI 或通用 profiles。使用專案自有的 cxl-m4 profile，保留 Host checks，加入實際 CMake/CTest、ASan/UBSan 與 Guest gates。後續升級需先比對採納檔，不直接對此 checkout 執行 manager update。
 

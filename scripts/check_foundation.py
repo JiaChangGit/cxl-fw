@@ -13,7 +13,6 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILLS = {"code-review", "bug-rca", "cpp-rust-safety", "kernel-rca", "qemu-gdb-tracing"}
 sys.dont_write_bytecode = True
 
 
@@ -70,7 +69,7 @@ def check_gate_rejections():
 
 
 def check_contract():
-    for name in ("AGENTS.md", "README.md", "Makefile", ".gitignore",
+    for name in ("README.md", "Makefile", ".gitignore",
                  "scripts/doctor.py", "scripts/setup_host.sh", "configs/host-packages.txt"):
         required((ROOT / name).is_file(), f"Missing scaffold file: {name}")
     source = json.loads((ROOT / ".paef/upstream.json").read_text(encoding="utf-8"))
@@ -83,14 +82,6 @@ def check_contract():
         required(digest == item["sha256"], f"PAEF source drift: {item['destination']}")
     required(not (ROOT / ".paef/manager-state.json").exists(),
              "Selected-file adoption must not claim a manager installation")
-    skills = {p.parent.name for p in (ROOT / ".agents/skills").glob("*/SKILL.md")}
-    required(skills == SKILLS, "Unexpected skill selection")
-    for name in sorted(skills):
-        text = (ROOT / ".agents/skills" / name / "SKILL.md").read_text(encoding="utf-8")
-        required(re.search(r"^name:\s*" + re.escape(name) + r"\s*$", text, re.M),
-                 f"Skill name mismatch: {name}")
-        required(re.search(r"^description:\s*\S", text, re.M),
-                 f"Skill description missing: {name}")
     version = json.loads((ROOT / "configs/versions.lock.json").read_text(encoding="utf-8"))
     required(version["stage"] in {"host-foundation", "m0", "m1", "m2", "m3", "m4"}, "Check the declared project stage")
     for name, expected in (("qemu", "11.1.0"), ("linux", "6.18.56")):
