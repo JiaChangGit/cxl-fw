@@ -28,6 +28,7 @@ libslirp-dev
 qemu-utils
 debootstrap
 e2fsprogs
+kmod
 cpio
 rsync
 jq
