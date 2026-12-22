@@ -182,7 +182,7 @@ make build BUILD_JOBS=2  # 依序 QEMU、kernel、tierlab、上游 MM selftest�
 
 只採用這一支腳本，原始檔未修改，來源、版本、ZIP SHA256 與檔案 hashes 見 [.paef/upstream.json](.paef/upstream.json)，授權見 [.paef/LICENSE](.paef/LICENSE)。
 
-未安裝 PAEF manager、MCP server、hooks、CI 或通用 profiles。使用專案自有的 cxl-m4 profile，保留 Host checks，加入實際 CMake/CTest、ASan/UBSan 與 Guest gates。後續升級需先比對採納檔，不直接對此 checkout 執行 manager update。
+未安裝 PAEF 附的 manager、MCP server、hooks、CI 或通用 profiles；`.github/workflows/check.yml` 是本專案自己寫的。使用專案自有的 cxl-m4 profile，保留 Host checks，加入實際 CMake/CTest、ASan/UBSan 與 Guest gates。後續升級需先比對採納檔，不直接對此 checkout 執行 manager update。
 
 ## 安全與公開範圍
 
