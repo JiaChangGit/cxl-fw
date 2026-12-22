@@ -36,11 +36,18 @@ flowchart TB
 
 需要 Ubuntu 26.04（WSL2 也可以）。分成輕的和重的兩段，建議先做輕的。
 
-**輕的：只測搬移的判斷，不開虛擬機。** 先安裝[套件清單](configs/host-packages.txt)裡缺少的套件（`make setup-host` 會用 sudo 安裝，並把你加進 `kvm` 群組），再執行：
+**輕的：只測搬移的判斷，不開虛擬機。** 先下載，再安裝[套件清單](configs/host-packages.txt)裡的套件：
 
 ```bash
 git clone https://github.com/JiaChangGit/cxl-fw.git
 cd cxl-fw
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends $(cat configs/host-packages.txt)
+```
+
+裝好之後執行：
+
+```bash
 make check-quick
 make tierlab-test
 ```
