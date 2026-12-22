@@ -96,4 +96,8 @@ make build BUILD_JOBS=2  # 依序 QEMU、kernel、tierlab、上游 MM selftest�
 
 `make setup-host` 與 rootfs 建置使用 sudo；執行前請檢視腳本與來源。Guest 的 9p 共用目錄可寫，並以執行 QEMU 的 Host 使用者權限存取；只提供可信任的 Guest 程式與本次 run 必需的檔案，不要放入私鑰、憑證或其他私人資料。Guest 身分檢查是避免誤操作的保護，並非用來隔離不可信程式的安全邊界。
 
-`.gitignore` 排除本機映像、紀錄、建置產物與常見憑證檔案，但不能偵測所有敏感資料。分享紀錄或手動使用 `git add -f` 前，仍需自行檢查內容。採用的 PAEF 檔案保留 [.paef/LICENSE](.paef/LICENSE)，離線圖表使用的 Mermaid 11.12.1 授權見 [docs/MERMAID-LICENSE.txt](docs/MERMAID-LICENSE.txt)；這些授權不會自動套用到本專案的其他原創檔案。
+`.gitignore` 排除本機映像、紀錄、建置產物與常見憑證檔案，但不能偵測所有敏感資料。分享紀錄或手動使用 `git add -f` 前，仍需自行檢查內容。採用的 PAEF 檔案保留 [.paef/LICENSE](.paef/LICENSE)，離線圖表使用的 Mermaid 11.12.1 授權見 [docs/MERMAID-LICENSE.txt](docs/MERMAID-LICENSE.txt)。
+
+## 授權
+
+本專案自己寫的檔案採用 [MIT](LICENSE)；上面兩項保留它們原本的授權。
