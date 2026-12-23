@@ -63,7 +63,7 @@ make migrate-test
 make policy-test
 ```
 
-`make doctor` 先看電腦夠不夠條件，出現 `Host environment: READY` 才往下。`make migrate-test` 把 16,384 頁搬過去再搬回來；`make policy-test` 比較三種做法。每一步會產生什麼、失敗先看哪裡，寫在[教學第 2 章](docs/cxl-mm-tutorial.md#build)。
+`make doctor` 先看電腦夠不夠條件，出現 `Host environment: READY` 才往下；缺套件時先跑一次 `make setup-host`。`make build` 在作者的電腦上，編譯 QEMU 約 5 分鐘、Linux 約 10 分鐘，最後做虛擬機的磁碟映像時會問你的密碼。`make migrate-test` 把 16,384 頁搬過去再搬回來；`make policy-test` 比較三種做法。每一步會產生什麼、失敗先看哪裡，寫在[教學第 2 章](docs/cxl-mm-tutorial.md#build)。
 
 ## 最容易弄錯的三件事
 
