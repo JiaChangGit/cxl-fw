@@ -71,7 +71,7 @@ make policy-test
 
 **搬完之後，程式裡的位址沒有變。** 程式看到的是虛擬位址，核心在背後換掉它對應的實體頁。所以「指標還能用」不能證明搬過，要去問核心這一頁在哪個節點。
 
-**頁都搬走了，也還不能拔掉記憶體。** 自己的程式搬空了，那塊記憶體裡可能還有別人的頁。要等核心同意把整塊下線，才算真的空出來。
+**頁都搬走了，也還不能拔掉記憶體。** 自己的程式搬空了，那塊記憶體裡可能還有別人的頁。要等核心同意把整塊下線，才算真的空出來。只要有一頁正被別人拿著，核心就會一直等：[程式還在用，就把記憶體撤走](docs/live-offline.md)。
 
 ## 名詞
 
@@ -90,8 +90,9 @@ make policy-test
 ## 接著讀什麼
 
 1. [從建置到核心追蹤](docs/cxl-mm-tutorial.md)：完整教學，從兩種記憶體的差別，一路追到 Linux 核心怎麼搬一頁。會用 C/C++ 和 Linux 命令列就能讀。也有[離線 HTML](docs/cxl-mm-tutorial.html)，下載後用瀏覽器開啟。
-2. [重點報告](docs/key-points.md)：設計決定、量到的數字、沒有驗證什麼。
-3. [實作規格](cxl_memory_tiering_codex_implementation_v2.html)：完整的範圍和驗收條件。
+2. [程式還在用，就把記憶體撤走](docs/live-offline.md)：一篇短的，看撤到一半卡住時怎麼收拾。
+3. [重點報告](docs/key-points.md)：設計決定、量到的數字、沒有驗證什麼。
+4. [實作規格](cxl_memory_tiering_codex_implementation_v2.html)：完整的範圍和驗收條件。
 
 以下是要動手改程式、或要查驗證紀錄時才需要的資料。
 
@@ -102,12 +103,13 @@ make policy-test
 ~~~bash
 make doctor       # 工具、套件、資源與 KVM API/空 VM 檢查
 make check-quick  # 規格/來源、設定與 Python 單元測試
-make check        # Host、C++/sanitizer、三次 boot、M1–M4 Guest 驗證
+make check        # Host、C++/sanitizer、三次 boot、M1–M5 Guest 驗證
 make boot-test    # 單獨重跑 G0（每次使用新的 qcow2 overlay）
 make migrate-test # 建 tierlab，單獨重跑 M1／G1-G2
 make policy-test  # native core/FakeMigrator 測試，再跑 M2／G3
 make offline-test # drain、逐 block offline 與 teardown，跑 M3／G4
 make trace-test   # upstream migration baseline、syscall/trace/query，跑 M4／G5
+make live-offline-test # 程式一邊工作一邊撤走記憶體，跑 M5／G6
 make demo         # 重算已保存的 G0–G5 證據，不建置、不啟 VM
 make tierlab-test # Host 假 syscall/core 契約測試，不操作 Host 頁面位置
 ~~~
@@ -120,7 +122,7 @@ wsl.exe -d Ubuntu-26.04
 
 進入 WSL 後，執行 `cd ~/src/cxl-fw` 和 `make check`。
 
-Host 條件報告存於 results/host/environment.json；完整檢查報告位於 .paef/reports/latest-full.json；Guest gates 位於 results/gates/。各 run 保存命令、input hashes、console、QMP、dmesg；M1 另存 CXL/DAX/sysfs、逐頁原始移頁紀錄與 Host 重算的 migration_verified.json。M2 的 shared/policy.jsonl 保存完整 counts、before/window_end/after、逐批 rc/errno/status、掃描與干擾計數器，policy_verified.json 保存 Host 重算的逐輪 HFR/AWFR、cold-start 與穩態指標。每個 M2 run 原始紀錄約 144 MiB，Host 串流驗證。M3 另存 shared/drain.jsonl、offline.jsonl 與 CLI 證據，offline 失敗時保存逐 block 快照，由 offline_verified.json 重算 G4。M4 保存 trace_batches.jsonl、trace.log、trace_formats/、collector.json、兩份 TAP 與 upstream baseline build provenance；trace_verified.json 逐批核對 markers、實際 migration events、query 與 loss counters。這些都是本機產物，不提交 Git。make doctor 不啟 Guest；make boot-test、make migrate-test、make policy-test、make offline-test、make trace-test、make check 會啟動指定 QEMU。
+Host 條件報告存於 results/host/environment.json；完整檢查報告位於 .paef/reports/latest-full.json；Guest gates 位於 results/gates/。各 run 保存命令、input hashes、console、QMP、dmesg；M1 另存 CXL/DAX/sysfs、逐頁原始移頁紀錄與 Host 重算的 migration_verified.json。M2 的 shared/policy.jsonl 保存完整 counts、before/window_end/after、逐批 rc/errno/status、掃描與干擾計數器，policy_verified.json 保存 Host 重算的逐輪 HFR/AWFR、cold-start 與穩態指標。每個 M2 run 原始紀錄約 144 MiB，Host 串流驗證。M3 另存 shared/drain.jsonl、offline.jsonl 與 CLI 證據，offline 失敗時保存逐 block 快照，由 offline_verified.json 重算 G4。M4 保存 trace_batches.jsonl、trace.log、trace_formats/、collector.json、兩份 TAP 與 upstream baseline build provenance；trace_verified.json 逐批核對 markers、實際 migration events、query 與 loss counters。這些都是本機產物，不提交 Git。make doctor 不啟 Guest；make boot-test、make migrate-test、make policy-test、make offline-test、make trace-test、make live-offline-test、make check 會啟動指定 QEMU。
 
 若要在另一台相同 Ubuntu 26.04 重建 Host：
 
@@ -166,11 +168,12 @@ make build BUILD_JOBS=2  # 依序 QEMU、kernel、tierlab、上游 MM selftest�
 - **M4／G5 PASS**：隔離 trace instance／單一 reader、PID filter、monotonic markers、5 個 migration TAP cases、上游 MM migration baseline 與 Host 獨立 trace 對照。4 次 migration events 的成功數為 64、64、32、32；非法 target 的 trace 為空且 query 不變，全部 CPU 的 trace loss 為 0。
 - 從實際 trace 衍生的缺事件、錯 batch 與截斷三個反例皆遭拒絕，明確標為 modeled；另有 29 個 validator 合成證據測試與 7 個 collector 測試，不冒稱真實 kernel 故障注入。
 - **完整 make check PASS**：11 項 checks、G0–G5 真實 KVM Guest、4 項 C++ contracts 與 4 項 ASan／UBSan；最後補強後的 make check-quick 共 171 項 Python 測試 PASS。
+- **M5／G6 PASS（2026-12-23）**：程式持續讀寫 128 MiB 時撤走 1 GiB CXL。一頁由 pipe 持有時，最後一個 block 的 offline 等 10 秒不返回，送訊號後得到 EINTR 且 block 回到 online；其餘七個 block 倒序恢復。釋放該頁後八個 block 全部 offline，並完成 region／DAX 移除。全程內容錯誤為 0；核心 tracepoint 記錄兩次 offline 各以 `reason=memory_hotplug` 搬移 32,769 頁。由 `scripts/validate_live_offline.py` 從原始事件、topology 與 dmesg 重算。
 - Host doctor 仍只檢查 Host 條件；實際 Guest 結果以 results/gates/G0.json、M1.json、M2.json、M3.json、M4.json 與各 run 原始紀錄為準。
 
 </details>
 
-第一版 M0–M4／G0–G5 已完成。最後完整驗證為 2026-11-06（台灣時間），報告見 .paef/reports/latest-full.json，最後 Python／規格檢查見 latest-quick.json，展示重算見 results/demo.json。R1 DAMON observer 與 R2 live offlining 是第一版之後的獨立實驗，未列入這次完成條件。M1–M4 的 Host evaluator 從 kernel query 與原始證據重算結果，不使用 policy 的狀態作評分。
+第一版 M0–M4／G0–G5 已完成。最後完整驗證為 2026-11-06（台灣時間），報告見 .paef/reports/latest-full.json，最後 Python／規格檢查見 latest-quick.json，展示重算見 results/demo.json。規格裡另外列了兩個獨立實驗：R2（一邊工作一邊撤走記憶體）在 2026-12-23 完成，就是 M5／G6，見[這一章](docs/live-offline.md)。規格原本讓寫入的程式在撤走時暫停，實際做的是不暫停；R1（DAMON observer）沒有做。`make demo` 只重算 G0–G5。M1–M4 的 Host evaluator 從 kernel query 與原始證據重算結果，不使用 policy 的狀態作評分。
 
 五分鐘展示：執行 make demo，依序看拓樸、單批 syscall／trace／query、B0/B1/B2 phase shift 指標、invalid target 與 offline guard，再開輸出指向的原始證據。demo 會重算已保存的實際 Guest 結果，拒絕與目前 binary/image 不同的舊結果，不啟動 VM 或編譯。追查完整的 trace 重新執行 make trace-test。
 

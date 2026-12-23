@@ -256,6 +256,9 @@ class LifecycleTests(unittest.TestCase):
     def test_offline_gate_and_default_runtime_budget(self):
         self.check_scenario_gate("offline", "M3", "G4", 300)
 
+    def test_live_offline_gate_and_default_runtime_budget(self):
+        self.check_scenario_gate("live-offline", "M5", "G6", 180)
+
 
 
 class ArtifactTests(unittest.TestCase):

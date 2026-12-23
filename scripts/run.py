@@ -18,6 +18,11 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 HEALTH_FAILURE = re.compile(r"\bKernel panic\b|\bOops:|\bBUG:|\bWARNING: CPU:|\bkernel BUG at\b|\bgeneral protection fault\b", re.I)
+CXL_SCENARIOS = {"migrate", "policy", "offline", "trace", "live-offline"}
+# The image knows the first four names. The fifth is a program of its own that the image
+# starts in the same way as "migrate", so a new experiment does not need a new image.
+GUEST_NAME = {"live-offline": "migrate"}
+PROGRAM = {"live-offline": "build/tierlab/live_offline"}
 EXIT_CODES = {"PASS": 0, "FAIL": 1, "USAGE": 2, "BLOCKED": 78, "TIMEOUT": 124, "CRASHED": 125}
 
 
@@ -236,7 +241,8 @@ def run_once(root, artifacts, accel, reason, timeout, scenario="boot"):
     directory = root / "results/runs" / run_id
     shared = directory / "shared"
     shared.mkdir(parents=True, exist_ok=False)
-    config = {"schema_version": 1, "run_id": run_id, "scenario": scenario}
+    guest_name = GUEST_NAME.get(scenario, scenario)
+    config = {"schema_version": 1, "run_id": run_id, "scenario": guest_name}
     save_json(shared / "config.json", config)
     console_path, qmp_path = directory / "console.log", directory / "qmp.sock"
     overlay = directory / "rootfs-overlay.qcow2"
@@ -252,9 +258,9 @@ def run_once(root, artifacts, accel, reason, timeout, scenario="boot"):
     try:
         # Hard-link the read-only inode so a later base rebuild cannot change this run.
         os.link(artifacts["base"], pinned_base)
-        if scenario in {"migrate", "policy", "offline", "trace"}:
+        if scenario in CXL_SCENARIOS:
             shutil.copy2(artifacts["tierlab"], shared / "tierlab")
-            if sha256(shared / "tierlab") != artifacts["hashes"]["build/tierlab/tierlab"]:
+            if sha256(shared / "tierlab") != artifacts["hashes"][PROGRAM.get(scenario, "build/tierlab/tierlab")]:
                 raise ValueError("Copied Guest binary differs from input provenance")
             elf = subprocess.run(["readelf", "--program-headers", "--dynamic", str(shared / "tierlab")],
                                  capture_output=True, text=True, check=True, timeout=10)
@@ -289,8 +295,8 @@ def run_once(root, artifacts, accel, reason, timeout, scenario="boot"):
                 if process.returncode != 0:
                     raise ChildProcessError(f"QEMU exited with {process.returncode}")
                 console = console_path.read_text(encoding="utf-8", errors="replace")
-                guest = validate_guest(shared, console, run_id, artifacts["kernel_version"], scenario)
-                if scenario in {"migrate", "policy", "offline", "trace"}:
+                guest = validate_guest(shared, console, run_id, artifacts["kernel_version"], guest_name)
+                if scenario in CXL_SCENARIOS:
                     if scenario == "migrate":
                         from validate_migration import validate_migration
                         verified = validate_migration(shared, run_id)
@@ -303,6 +309,10 @@ def run_once(root, artifacts, accel, reason, timeout, scenario="boot"):
                         from validate_offline import validate_offline
                         verified = validate_offline(shared, run_id)
                         evidence_name = "offline"
+                    elif scenario == "live-offline":
+                        from validate_live_offline import validate_live_offline
+                        verified = validate_live_offline(shared, run_id)
+                        evidence_name = "live_offline"
                     else:
                         from validate_trace import validate_trace, trace_negative_controls
                         verified = validate_trace(shared, run_id)
@@ -392,12 +402,13 @@ def load_artifacts(root, scenario="boot"):
             raise ValueError(f"Guest source changed; rebuild rootfs: {name}")
     artifacts = {"qemu": qemu, "kernel": kernel, "base": base, "qemu_img": qemu_img,
                  "cmdline": cmdline, "kernel_version": lock["linux"]["version"], "hashes": hashes}
-    if scenario in {"migrate", "policy", "offline", "trace"}:
-        binary = root / "build/tierlab/tierlab"
+    if scenario in CXL_SCENARIOS:
+        program = PROGRAM.get(scenario, "build/tierlab/tierlab")
+        binary = root / program
         if not binary.is_file():
             raise OSError(f"{scenario} requires the built Guest binary; run make tierlab")
         artifacts["tierlab"] = binary
-        hashes["build/tierlab/tierlab"] = sha256(binary)
+        hashes[program] = sha256(binary)
     if scenario == "trace":
         binary = root / "build/selftests/mm/migration"
         meta = root / "build/selftests/mm/build-meta.json"
@@ -491,7 +502,7 @@ def show_demo(root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scenario", choices=["boot", "migrate", "policy", "offline", "trace", "demo"])
+    parser.add_argument("scenario", choices=["boot", "migrate", "policy", "offline", "trace", "live-offline", "demo"])
     parser.add_argument("--repeat", type=int)
     parser.add_argument("--accel", choices=["auto", "kvm", "tcg"], default="auto")
     parser.add_argument("--timeout", type=int)
@@ -517,6 +528,7 @@ def main():
         "policy": ("M2", "M2.json", ["G3"]),
         "offline": ("M3", "M3.json", ["G4"]),
         "trace": ("M4", "M4.json", ["G5"]),
+        "live-offline": ("M5", "M5.json", ["G6"]),
     }[args.scenario]
     gate_path = gate_dir / gate_file
     summary = {"schema_version": 1, "milestone": milestone,

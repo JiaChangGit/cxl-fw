@@ -58,7 +58,7 @@ flowchart LR
 | 真實 Guest raw evidence | 該次 binary、image、kernel 下的 query、syscall、sysfs 與 trace | 另一個版本或實體裝置也一定相同 |
 | `make demo` | 目前輸入與保存證據一致，Host 能重新核算結果 | 這次重新開過 Guest 或重跑過 syscall |
 
-目前完成的實驗使用 QEMU 模擬 CXL Type-3，Guest 執行的是實際 Linux MM 與 syscall。`fast`／`slow` 是本專案指定的 placement 角色；**兩個 NUMA nodes 不等於核心已建立兩個 memory tiers**，這些結果也不是實體 CXL 延遲或頻寬測量。M3 是獨立的 drain scenario；執行中的 policy 與並行 worker 共同進入 live offlining，尚未列入本版。
+目前完成的實驗使用 QEMU 模擬 CXL Type-3，Guest 執行的是實際 Linux MM 與 syscall。`fast`／`slow` 是本專案指定的 placement 角色；**兩個 NUMA nodes 不等於核心已建立兩個 memory tiers**，這些結果也不是實體 CXL 延遲或頻寬測量。M3 是獨立的 drain scenario；程式不停、直接撤走是另一個實驗（[M5](live-offline.md)）；執行中的 policy 同時撤走，沒有做。
 
 ### 每章的讀法
 
@@ -285,7 +285,7 @@ jq '{status, checks: [.checks[] | {name, status}]}' .paef/reports/latest-full.js
 jq '{status, accel, gates, runs: [.runs[] | {run_id, status, boot_id}]}' results/gates/G0.json
 ```
 
-`make check` 已包含 C++ 契約及 sanitizer；前兩個命令適合第一次逐層確認或局部修改後重跑，並非完整檢查前必須重複執行的額外要求。完整檢查會依序跑 Host 檢查、C++ 契約、ASan/UBSan，以及 G0–G5 真實 Guest。最後檢查 gate 是否通過，並核對 `accel`。目前預設 `auto` 會在 KVM 無法使用時退回 TCG；TCG 的完成紀錄不能描述為 KVM 結果。
+`make check` 已包含 C++ 契約及 sanitizer；前兩個命令適合第一次逐層確認或局部修改後重跑，並非完整檢查前必須重複執行的額外要求。完整檢查會依序跑 Host 檢查、C++ 契約、ASan/UBSan，以及 G0–G6 真實 Guest。最後檢查 gate 是否通過，並核對 `accel`。目前預設 `auto` 會在 KVM 無法使用時退回 TCG；TCG 的完成紀錄不能描述為 KVM 結果。
 
 需要明確要求 KVM 時，可對單一 scenario 使用 runner 參數；這個模式在 KVM probe 失敗時停止，不退回 TCG：
 
@@ -295,9 +295,10 @@ python3 scripts/run.py migrate --repeat 1 --accel kvm
 python3 scripts/run.py policy --repeat 1 --accel kvm
 python3 scripts/run.py offline --repeat 1 --accel kvm
 python3 scripts/run.py trace --repeat 1 --accel kvm
+python3 scripts/run.py live-offline --repeat 1 --accel kvm
 ```
 
-單獨執行這些命令前，先完成建置。平常可使用 `make boot-test`、`make migrate-test`、`make policy-test`、`make offline-test`、`make trace-test`；其中 tierlab 與 upstream baseline 的必要局部建置由 Makefile 處理，Guest 腳本改動仍需重建 rootfs。
+單獨執行這些命令前，先完成建置。平常可使用 `make boot-test`、`make migrate-test`、`make policy-test`、`make offline-test`、`make trace-test`、`make live-offline-test`；其中 tierlab 與 upstream baseline 的必要局部建置由 Makefile 處理，Guest 腳本改動仍需重建 rootfs。
 
 | 結果檔 | 驗證責任 | 往下追的原始紀錄 |
 | --- | --- | --- |
@@ -306,6 +307,7 @@ python3 scripts/run.py trace --repeat 1 --accel kvm
 | `results/gates/M2.json` | G3 B0/B1/B2、三 seeds、固定分母與 phase shift | `shared/policy.jsonl`、`policy_verified.json` |
 | `results/gates/M3.json` | G4 drain、逐 block offline、DAX/region teardown | `shared/drain.jsonl`、`offline.jsonl`、CLI/readback |
 | `results/gates/M4.json` | G5 syscall/trace/query、上游 baseline、trace loss | trace.log、trace_batches.jsonl、collector.json、TAP |
+| `results/gates/M5.json` | G6 程式工作時撤走記憶體、卡住、復原、重撤 | `shared/live-offline.jsonl`、dmesg |
 
 先用 `make demo` 閱讀保存的結果。它重新跑 Host evaluator，核對目前 binary/image/config hashes，再顯示各層證據。它沒有建立 VM，也沒有重新執行 kernel 實驗。若來源、binary 或映像已更新，舊 gate 會被拒絕，需重新產生對應結果。
 
@@ -1078,7 +1080,7 @@ PY
 
 移走程式管理的頁面，只完成撤離的一部分。CXL 記憶體要真正離開 system RAM，還需停止使用 mapping、讓核心 offline 對應 memory blocks，最後解除 DAX 與 CXL region。這些步驟的成功條件不同，必須分開驗證。
 
-本版 `offline` 是獨立 scenario：重新建立 128 MiB mapping，全部配置在 CXL，再撤離到 DRAM。它沒有與正常 policy 並行的 worker，也沒有實作持續運作中的 live policy hot-remove；因此 `workload_stopped` 的意義是此 scenario 自該點起不再存取 mapping。
+本版 `offline` 是獨立 scenario：重新建立 128 MiB mapping，全部配置在 CXL，再撤離到 DRAM。它沒有與正常 policy 並行的 worker，也沒有實作持續運作中的 live policy hot-remove；因此 `workload_stopped` 的意義是此 scenario 自該點起不再存取 mapping。程式不停、直接撤走的情況是另一個實驗，見[程式還在用，就把記憶體撤走](live-offline.md)。
 
 ### 8.1 兩層責任：C++ 撤頁，Guest helper 移除記憶體
 
@@ -1729,7 +1731,7 @@ Ubuntu apt repository 的套件內容沒有固定到 immutable snapshot。本版
 2. **追一個負例。**選 `mixed_va`，畫出 `do_pages_move()` 的合法頁排隊、非法 VA 寫 status、flush 與 final return。再把 raw JSONL、32-page trace 成功數和全 64 頁 query 對上；交付一張表，保留整批與逐頁兩種結果。
 3. **做離線證據檢查。**在暫存資料中刪除一個 migration event，交給現有負例測試驗證拒絕。先讀 `tests/test_trace_evidence.py` 與 `trace_negative_controls()`；不修改原始 run，不把此合成反例標成真實核心漏事件。
 
-R1 DAMON observer 與 R2 live offlining 是獨立後續實驗。前者要處理取樣與本版精確 counts 的差異；後者要處理並行 admission、停止存取、mapping lifetime 與撤離協調。開始前先寫清楚新的不變條件及驗證方式，不直接把目前成功路徑換個名稱。
+R1 DAMON observer 是獨立後續實驗，要處理取樣與本版精確 counts 的差異；開始前先寫清楚新的不變條件及驗證方式，不直接把目前成功路徑換個名稱。R2 live offlining 已經另外完成，見[程式還在用，就把記憶體撤走](live-offline.md)。
 
 <a id="references"></a>
 

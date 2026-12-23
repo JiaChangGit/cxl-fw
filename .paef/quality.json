@@ -144,6 +144,17 @@
         "full"
       ],
       "timeout_sec": 360
+    },
+    {
+      "name": "m5-guest-live-offline",
+      "argv": [
+        "make",
+        "live-offline-test"
+      ],
+      "modes": [
+        "full"
+      ],
+      "timeout_sec": 360
     }
   ]
 }

@@ -1,10 +1,10 @@
 .DEFAULT_GOAL := help
 .NOTPARALLEL:
 BUILD_JOBS ?= 2
-.PHONY: help doctor check-quick check setup-host build qemu kernel rootfs tierlab tierlab-test tierlab-sanitize upstream-selftest boot-test migrate-test policy-test offline-test trace-test demo
+.PHONY: help doctor check-quick check setup-host build qemu kernel rootfs tierlab tierlab-test tierlab-sanitize upstream-selftest boot-test migrate-test policy-test offline-test trace-test live-offline-test demo
 
 help:
-	@printf '%s\n' 'make build       Build pinned QEMU, kernel, tierlab and rootfs' 'make boot-test   Three clean Guest boots (G0)' 'make migrate-test CXL online and real page migration (G1/G2)' 'make policy-test  Native policy tests and Guest B0/B1/B2 (G3)' 'make offline-test Drain, offline, teardown (G4)' 'make trace-test   Upstream selftest and syscall/trace/query (G5)' 'make demo         Replay verified saved evidence, no build or VM' 'make check-quick Scaffold and Python tests' 'make check       Host, C++ tests and real M0–M4 Guest gates' 'make doctor      Host prerequisites'
+	@printf '%s\n' 'make build       Build pinned QEMU, kernel, tierlab and rootfs' 'make boot-test   Three clean Guest boots (G0)' 'make migrate-test CXL online and real page migration (G1/G2)' 'make policy-test  Native policy tests and Guest B0/B1/B2 (G3)' 'make offline-test Drain, offline, teardown (G4)' 'make trace-test   Upstream selftest and syscall/trace/query (G5)' 'make live-offline-test Take the CXL memory away from a working program (G6)' 'make demo         Replay verified saved evidence, no build or VM' 'make check-quick Scaffold and Python tests' 'make check       Host, C++ tests and real M0–M5 Guest gates' 'make doctor      Host prerequisites'
 
 doctor:
 	python3 scripts/doctor.py --report results/host/environment.json
@@ -58,6 +58,9 @@ offline-test: tierlab-test
 
 trace-test: tierlab upstream-selftest
 	python3 scripts/run.py trace --repeat 1
+
+live-offline-test: tierlab
+	python3 scripts/run.py live-offline --repeat 1
 
 demo:
 	python3 scripts/run.py demo
